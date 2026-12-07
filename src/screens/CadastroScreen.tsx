@@ -37,7 +37,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Cadastro'>
 const ANO_ATUAL = new Date().getFullYear()
 // Espelha Motorista.IdadeMaximaVeiculoAnos no backend — mantém os dois em sincronia manualmente,
 // já que são projetos separados.
-const IDADE_MAXIMA_VEICULO_ANOS = 12
+const IDADE_MAXIMA_VEICULO_ANOS = 10
 
 // Formulário de cadastro de Motorista — espelha os campos exigidos pelo backend
 // (POST /Auth/registrar-motorista: email, senha, motorista{cnh,cpf,placaVeiculo,modeloVeiculo,anoVeiculo,endereço}).
