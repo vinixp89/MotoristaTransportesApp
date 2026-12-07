@@ -24,6 +24,7 @@ import MenuHamburguer from '../components/MenuHamburguer'
 import type { Cores } from '../theme/colors'
 import type { RootStackParamList } from '../navigation/types'
 import type { Corrida } from '../types/corrida'
+import { nomeVeiculoEntrega } from '../utils/veiculo'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>
 
@@ -31,6 +32,12 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Home'>
 // Offline = 0, Disponivel = 1, EmCorrida = 2.
 const STATUS_DISPONIVEL = 1
 const INTERVALO_MS = 5000
+
+// Percentual do valor da corrida que fica com o motorista, a partir dos valores que o servidor já manda
+// (85% normal, ou 90% no aceite rápido das corridas Executivo) — assim o texto nunca fica desatualizado.
+function percentualGanho(c: Corrida): number {
+  return c.valorReferencia > 0 ? Math.round((c.valorMotorista / c.valorReferencia) * 100) : 85
+}
 
 // Tela principal do motorista: ficar online/offline (que liga o envio de localização via GPS) e,
 // enquanto online, as corridas pendentes ou a corrida atual aparecem direto aqui — sem precisar
@@ -238,7 +245,7 @@ export default function HomeScreen({ navigation }: Props) {
         ) : null}
 
         {/* Executivo é só de carro — motorista de moto nem vê a opção (ver Motorista.VeiculoElegivelParaExecutivo no backend). */}
-        {perfil?.tipoVeiculo !== 1 ? (
+        {perfil?.tipoVeiculo !== 1 && perfil?.modalidade !== 1 ? (
           <Pressable
             onPress={() => navigation.navigate('PlanoExecutivo')}
             style={({ pressed }) => [styles.cardExecutivo, styles.cardMetade, pressed && styles.pressionado]}
@@ -284,6 +291,8 @@ export default function HomeScreen({ navigation }: Props) {
         pendentes.map((c) => {
           const faixa = obterFaixa(c.faixaContratada)
 
+          const ehEntrega = c.tipoServico === 1
+
           return (
             <View key={c.id} style={[styles.cartaoPendente, { borderLeftColor: faixa.hex }]}>
               <View style={styles.linhaTopo}>
@@ -294,9 +303,18 @@ export default function HomeScreen({ navigation }: Props) {
                 </View>
                 <View style={styles.valores}>
                   <Text style={styles.valorTotal}>{formatarPreco(c.valorReferencia)}</Text>
-                  <Text style={styles.valorGanho}>Você ganha: {formatarPreco(c.valorMotorista)} (85%)</Text>
+                  <Text style={styles.valorGanho}>
+                    Você ganha: {formatarPreco(c.valorMotorista)} ({percentualGanho(c)}%)
+                  </Text>
                 </View>
               </View>
+
+              {ehEntrega ? (
+                <View style={styles.entregaCaixa}>
+                  <Text style={styles.entregaTitulo}>📦 Entrega · {nomeVeiculoEntrega(c.veiculoEntrega)}</Text>
+                  {c.descricaoCarga ? <Text style={styles.entregaCarga}>{c.descricaoCarga}</Text> : null}
+                </View>
+              ) : null}
 
               <Text style={styles.trajeto}>
                 {c.origem.bairro} → {c.destino.bairro}
@@ -311,7 +329,9 @@ export default function HomeScreen({ navigation }: Props) {
                   (pressed || aceitandoId !== null) && styles.pressionado,
                 ]}
               >
-                <Text style={styles.botaoTexto}>{aceitandoId === c.id ? 'Aceitando...' : 'Aceitar corrida'}</Text>
+                <Text style={styles.botaoTexto}>
+                  {aceitandoId === c.id ? 'Aceitando...' : ehEntrega ? 'Aceitar entrega' : 'Aceitar corrida'}
+                </Text>
               </Pressable>
             </View>
           )
@@ -382,9 +402,18 @@ function PainelCorridaAtual({
         <Text style={styles.km}>{corrida.distanciaEstimadaKm.toFixed(1)} km estimados</Text>
         <View style={styles.valores}>
           <Text style={styles.valorTotal}>{formatarPreco(corrida.valorReferencia)}</Text>
-          <Text style={styles.valorGanho}>Você ganha: {formatarPreco(corrida.valorMotorista)} (85%)</Text>
+          <Text style={styles.valorGanho}>
+            Você ganha: {formatarPreco(corrida.valorMotorista)} ({percentualGanho(corrida)}%)
+          </Text>
         </View>
       </View>
+
+      {corrida.tipoServico === 1 ? (
+        <View style={styles.entregaCaixa}>
+          <Text style={styles.entregaTitulo}>📦 Entrega · {nomeVeiculoEntrega(corrida.veiculoEntrega)}</Text>
+          {corrida.descricaoCarga ? <Text style={styles.entregaCarga}>{corrida.descricaoCarga}</Text> : null}
+        </View>
+      ) : null}
 
       <Pressable
         onPress={onNavegar}
@@ -625,6 +654,23 @@ function criarEstilos(cores: Cores) {
     marginTop: 12,
     fontSize: 14,
     color: cores.texto,
+  },
+  entregaCaixa: {
+    backgroundColor: cores.primariaClara,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  entregaTitulo: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: cores.texto,
+  },
+  entregaCarga: {
+    marginTop: 2,
+    fontSize: 12,
+    color: cores.textoSecundario,
   },
   km: {
     marginTop: 4,

@@ -23,4 +23,8 @@ export type Corrida = {
   tipoConsumo: number
   status: number
   dataSolicitacao: string
+  // Entrega/mudança: 1 = entrega (0 = passageiro), veiculoEntrega usa a mesma numeração de VEICULO_ENTREGA_API
+  tipoServico?: number
+  veiculoEntrega?: number | null
+  descricaoCarga?: string | null
 }

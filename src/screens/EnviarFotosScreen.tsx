@@ -12,7 +12,7 @@ import api, { extrairMensagemErro } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import { useTema } from '../context/ThemeContext'
 import { camposFoto, escolherFoto, type ChaveFoto, type FotoSlot } from '../utils/fotosVerificacao'
-import { TEXTO_CNH_EAR, TEXTO_REGRAS_MOTO, tipoVeiculoDaApi } from '../utils/veiculo'
+import { TEXTO_CNH_EAR, TEXTO_REGRAS_MOTO, tipoVeiculoDaApi, veiculoEntregaDaApi } from '../utils/veiculo'
 import type { Cores } from '../theme/colors'
 
 // Tela travada, igual à de confirmação de SMS: enquanto o cadastro tiver alguma pendência
@@ -36,7 +36,7 @@ export default function EnviarFotosScreen() {
     fotoPlaca: Boolean(perfil?.temFotoPlaca),
     fotoCnh: Boolean(perfil?.temFotoCnh),
   }
-  const camposFaltando = camposFoto(tipoVeiculo).filter((c) => !jaTemFoto[c.chave])
+  const camposFaltando = camposFoto(tipoVeiculo, perfil?.modalidade === 1 ? veiculoEntregaDaApi(perfil.veiculoEntrega) : null).filter((c) => !jaTemFoto[c.chave])
   const precisaRegrasMoto = ehMoto && !(perfil?.cnhCategoriaAEar && perfil?.regrasMotoAceitas)
 
   const [fotos, setFotos] = useState<Record<ChaveFoto, FotoSlot>>({

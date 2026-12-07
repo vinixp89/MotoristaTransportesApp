@@ -18,7 +18,17 @@ import { useAuth } from '../context/AuthContext'
 import { useTema } from '../context/ThemeContext'
 import EnderecoFields, { enderecoVazio, type Endereco } from '../components/EnderecoFields'
 import { camposFoto, escolherFoto, type ChaveFoto, type FotoSlot } from '../utils/fotosVerificacao'
-import { TEXTO_CNH_EAR, TEXTO_REGRAS_MOTO, TIPO_VEICULO_API, type TipoVeiculo } from '../utils/veiculo'
+import {
+  MODALIDADE_API,
+  TEXTO_CNH_EAR,
+  TEXTO_REGRAS_MOTO,
+  TIPO_VEICULO_API,
+  VEICULO_ENTREGA_API,
+  VEICULOS_ENTREGA,
+  type Modalidade,
+  type TipoVeiculo,
+  type VeiculoEntrega,
+} from '../utils/veiculo'
 import type { Cores } from '../theme/colors'
 import type { RootStackParamList } from '../navigation/types'
 
@@ -38,7 +48,18 @@ export default function CadastroScreen({ navigation }: Props) {
 
   // Sem valor inicial de propósito: o motorista precisa escolher, pra ninguém cair em "carro" por esquecimento
   // (motorista de moto só recebe corrida de moto e o de carro só de carro).
-  const [tipoVeiculo, setTipoVeiculo] = useState<TipoVeiculo | null>(null)
+  const [tipoVeiculoCorrida, setTipoVeiculoCorrida] = useState<TipoVeiculo | null>(null)
+  // O que o motorista quer fazer (corridas, entregas ou os dois) — também sem valor inicial de propósito.
+  // Quem só faz entregas escolhe o veículo na lista de entregas (moto, carro, furgão, caminhões); quem faz
+  // corridas (sozinho ou junto) escolhe carro ou moto, que serve pros dois.
+  const [modalidade, setModalidade] = useState<Modalidade | null>(null)
+  const [veiculoEntrega, setVeiculoEntrega] = useState<VeiculoEntrega | null>(null)
+  // Tipo de veículo "de verdade" (carro/moto) usado nas regras de moto (CNH A/EAR, foto da CNH...): pra
+  // quem só faz entregas, deriva do veículo de entrega escolhido.
+  const tipoVeiculo: TipoVeiculo | null =
+    modalidade === 'entregas'
+      ? veiculoEntrega === null ? null : veiculoEntrega === 'moto' ? 'moto' : 'carro'
+      : tipoVeiculoCorrida
   const [nome, setNome] = useState('')
   const [cnh, setCnh] = useState('')
   const [cpf, setCpf] = useState('')
@@ -86,6 +107,7 @@ export default function CadastroScreen({ navigation }: Props) {
   const fotosPreenchidas = fotos.selfie && fotos.fotoVeiculo && fotos.fotoPlaca && (!ehMoto || fotos.fotoCnh)
   const termosEtapaOk = termosAceitos && (!ehMoto || regrasMotoAceitas)
   const camposObrigatoriosPreenchidos =
+    modalidade &&
     tipoVeiculo &&
     (!ehMoto || cnhAEar) &&
     nome &&
@@ -116,8 +138,17 @@ export default function CadastroScreen({ navigation }: Props) {
 
     const anoVeiculoNumero = Number(anoVeiculo)
 
-    if (!Number.isInteger(anoVeiculoNumero) || anoVeiculoNumero < ANO_ATUAL - IDADE_MAXIMA_VEICULO_ANOS || anoVeiculoNumero > ANO_ATUAL) {
-      setErro(`O veículo precisa ter no máximo ${IDADE_MAXIMA_VEICULO_ANOS} anos de fabricação (a partir de ${ANO_ATUAL - IDADE_MAXIMA_VEICULO_ANOS}).`)
+    // Regra de idade do transporte por aplicativo: vale pra quem faz corridas (sozinho ou junto com
+    // entregas). Quem só faz entregas pode ter qualquer modelo e ano.
+    const soEntregas = modalidade === 'entregas'
+    const anoMinimo = soEntregas ? 1950 : ANO_ATUAL - IDADE_MAXIMA_VEICULO_ANOS
+
+    if (!Number.isInteger(anoVeiculoNumero) || anoVeiculoNumero < anoMinimo || anoVeiculoNumero > ANO_ATUAL) {
+      setErro(
+        soEntregas
+          ? `Informe um ano de fabricação válido (entre ${anoMinimo} e ${ANO_ATUAL}).`
+          : `Pra fazer corridas de passageiros, o veículo precisa ter no máximo ${IDADE_MAXIMA_VEICULO_ANOS} anos de fabricação (a partir de ${ANO_ATUAL - IDADE_MAXIMA_VEICULO_ANOS}).`
+      )
       return
     }
 
@@ -151,6 +182,15 @@ export default function CadastroScreen({ navigation }: Props) {
       modeloVeiculo,
       anoVeiculo: anoVeiculoNumero,
       tipoVeiculo: TIPO_VEICULO_API[tipoVeiculo ?? 'carro'],
+      modalidade: MODALIDADE_API[modalidade ?? 'corridas'],
+      // Entregas: o veículo escolhido; os dois: o mesmo carro/moto das corridas (carro → 1, moto → 0, na
+      // numeração de VEICULO_ENTREGA_API); só corridas: nada.
+      veiculoEntrega:
+        modalidade === 'entregas' && veiculoEntrega
+          ? VEICULO_ENTREGA_API[veiculoEntrega]
+          : modalidade === 'ambos'
+            ? VEICULO_ENTREGA_API[ehMoto ? 'moto' : 'carro']
+            : null,
       cnhCategoriaAEar: ehMoto && cnhAEar,
       logradouro: endereco.logradouro,
       numero: endereco.numero,
@@ -170,7 +210,7 @@ export default function CadastroScreen({ navigation }: Props) {
 
     try {
       const dadosFormulario = new FormData()
-      const chavesDoTipo = camposFoto(tipoVeiculo).map((c) => c.chave)
+      const chavesDoTipo = camposFoto(tipoVeiculo, modalidade === 'entregas' ? veiculoEntrega : null).map((c) => c.chave)
       for (const [campo, foto] of Object.entries(fotos)) {
         // Só manda as fotos que o tipo de veículo pede (a da CNH é só de moto).
         if (!foto || !chavesDoTipo.includes(campo as ChaveFoto)) continue
@@ -215,20 +255,74 @@ export default function CadastroScreen({ navigation }: Props) {
       <ScrollView contentContainerStyle={styles.conteudo} keyboardShouldPersistTaps="handled">
         <Text style={styles.titulo}>Criar conta de motorista</Text>
         <Text style={styles.subtitulo}>
-          {etapa === 'form' ? 'Preencha seus dados pra começar a aceitar corridas.' : 'Só falta aceitar os termos de uso.'}
+          {etapa === 'form' ? 'Preencha seus dados pra começar a trabalhar com a gente.' : 'Só falta aceitar os termos de uso.'}
         </Text>
 
         {etapa === 'form' && (
         <>
         <View style={styles.campo}>
+          <Text style={styles.rotulo}>O que você quer fazer?</Text>
+          <View style={styles.linhaTipoVeiculo}>
+            {(
+              [
+                { id: 'corridas', nome: 'Corridas', icone: 'car' },
+                { id: 'entregas', nome: 'Entregas', icone: 'package-variant-closed' },
+                { id: 'ambos', nome: 'Os dois', icone: 'swap-horizontal' },
+              ] as const
+            ).map((opcao) => {
+              const selecionado = modalidade === opcao.id
+              return (
+                <Pressable
+                  key={opcao.id}
+                  onPress={() => setModalidade(opcao.id)}
+                  style={[styles.opcaoModalidade, selecionado && styles.opcaoVeiculoSelecionada]}
+                >
+                  <MaterialCommunityIcons name={opcao.icone} size={26} color={selecionado ? cores.branco : cores.texto} />
+                  <Text style={[styles.opcaoVeiculoTexto, selecionado && styles.opcaoVeiculoTextoSelecionado]}>{opcao.nome}</Text>
+                </Pressable>
+              )
+            })}
+          </View>
+          <Text style={styles.ajuda}>
+            {modalidade === 'entregas'
+              ? 'Entregas e mudanças: qualquer modelo e ano de carro, furgão ou caminhão.'
+              : modalidade === 'ambos'
+                ? `Pra fazer corridas junto com entregas, o veículo (carro ou moto) segue a regra do transporte por aplicativo: até ${IDADE_MAXIMA_VEICULO_ANOS} anos de fabricação.`
+                : modalidade === 'corridas'
+                  ? 'Transporte de passageiros.'
+                  : 'Escolha se você faz corridas de passageiros, entregas e mudanças, ou os dois.'}
+          </Text>
+        </View>
+
+        {modalidade === 'entregas' ? (
+          <View style={styles.campo}>
+            <Text style={styles.rotulo}>Seu veículo para entregas</Text>
+            <View style={styles.linhaOpcoesQuebra}>
+              {VEICULOS_ENTREGA.map((v) => {
+                const selecionado = veiculoEntrega === v.id
+                return (
+                  <Pressable
+                    key={v.id}
+                    onPress={() => setVeiculoEntrega(v.id)}
+                    style={[styles.opcaoVeiculoCompacta, selecionado && styles.opcaoVeiculoSelecionada]}
+                  >
+                    <MaterialCommunityIcons name={v.icone} size={24} color={selecionado ? cores.branco : cores.texto} />
+                    <Text style={[styles.opcaoVeiculoTexto, selecionado && styles.opcaoVeiculoTextoSelecionado]}>{v.nome}</Text>
+                  </Pressable>
+                )
+              })}
+            </View>
+          </View>
+        ) : modalidade ? (
+        <View style={styles.campo}>
           <Text style={styles.rotulo}>Você dirige</Text>
           <View style={styles.linhaTipoVeiculo}>
             {(['carro', 'moto'] as const).map((tipo) => {
-              const selecionado = tipoVeiculo === tipo
+              const selecionado = tipoVeiculoCorrida === tipo
               return (
                 <Pressable
                   key={tipo}
-                  onPress={() => setTipoVeiculo(tipo)}
+                  onPress={() => setTipoVeiculoCorrida(tipo)}
                   style={[styles.opcaoVeiculo, selecionado && styles.opcaoVeiculoSelecionada]}
                 >
                   <MaterialCommunityIcons
@@ -247,6 +341,7 @@ export default function CadastroScreen({ navigation }: Props) {
             Quem dirige moto recebe só corridas de moto, e quem dirige carro só corridas de carro.
           </Text>
         </View>
+        ) : null}
 
         <View style={styles.campo}>
           <Text style={styles.rotulo}>Nome completo</Text>
@@ -343,7 +438,9 @@ export default function CadastroScreen({ navigation }: Props) {
             style={styles.input}
           />
           <Text style={styles.ajuda}>
-            Aceitamos veículos com até {IDADE_MAXIMA_VEICULO_ANOS} anos de fabricação (a partir de {ANO_ATUAL - IDADE_MAXIMA_VEICULO_ANOS}).
+            {modalidade === 'entregas'
+              ? 'Pra entregas, qualquer modelo e ano é aceito.'
+              : `Aceitamos veículos com até ${IDADE_MAXIMA_VEICULO_ANOS} anos de fabricação (a partir de ${ANO_ATUAL - IDADE_MAXIMA_VEICULO_ANOS}).`}
           </Text>
         </View>
 
@@ -391,7 +488,7 @@ export default function CadastroScreen({ navigation }: Props) {
         <View style={styles.campo}>
           <Text style={styles.rotulo}>Fotos de verificação</Text>
           <View style={styles.linhaFotos}>
-            {camposFoto(tipoVeiculo).map(({ chave, rotulo, dica }) => {
+            {camposFoto(tipoVeiculo, modalidade === 'entregas' ? veiculoEntrega : null).map(({ chave, rotulo, dica }) => {
               const foto = fotos[chave]
               return (
                 <Pressable key={chave} onPress={() => handleEscolherFoto(chave)} style={styles.fotoSlot}>
@@ -548,6 +645,35 @@ function criarEstilos(cores: Cores) {
     justifyContent: 'center',
     gap: 8,
     paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: cores.borda,
+    borderRadius: 10,
+    backgroundColor: cores.cartao,
+  },
+  opcaoModalidade: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: cores.borda,
+    borderRadius: 10,
+    backgroundColor: cores.cartao,
+  },
+  linhaOpcoesQuebra: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  opcaoVeiculoCompacta: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
     borderWidth: 1,
     borderColor: cores.borda,
     borderRadius: 10,

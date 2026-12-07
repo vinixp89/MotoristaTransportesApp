@@ -28,6 +28,9 @@ export type MotoristaPerfil = {
   // Sem nenhuma pendência de fotos/documentos (inclui as exigências extras da moto) — o app trava
   // na tela de pendências enquanto for false.
   cadastroCompleto: boolean
+  // 0 = corridas, 1 = entregas, 2 = os dois (ver utils/veiculo.ts); veiculoEntrega só quando faz entregas
+  modalidade?: number
+  veiculoEntrega?: number | null
 }
 
 export type DadosCadastroMotorista = {
@@ -40,6 +43,8 @@ export type DadosCadastroMotorista = {
   anoVeiculo: number
   tipoVeiculo: number
   cnhCategoriaAEar: boolean
+  modalidade: number
+  veiculoEntrega: number | null
   logradouro: string
   numero: string
   complemento?: string
