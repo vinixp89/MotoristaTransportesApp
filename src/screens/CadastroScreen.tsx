@@ -67,6 +67,21 @@ export default function CadastroScreen({ navigation }: Props) {
   const [placaVeiculo, setPlacaVeiculo] = useState('')
   const [modeloVeiculo, setModeloVeiculo] = useState('')
   const [anoVeiculo, setAnoVeiculo] = useState('')
+  // Veículo velho demais pra transporte de passageiros (regra do transporte por aplicativo): só deixa
+  // cadastrar pra entregas. Só considera o ano quando já tem 4 dígitos, pra não travar enquanto digita.
+  const anoDigitado = Number(anoVeiculo)
+  const veiculoAntigoDemais =
+    anoVeiculo.length === 4 && Number.isInteger(anoDigitado) && anoDigitado >= 1950 && anoDigitado < ANO_ATUAL - IDADE_MAXIMA_VEICULO_ANOS
+
+  useEffect(() => {
+    if (veiculoAntigoDemais) {
+      if (modalidade === 'corridas' || modalidade === 'ambos') {
+        setModalidade('entregas')
+        setVeiculoEntrega(null)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [veiculoAntigoDemais, modalidade])
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
   const [confirmarSenha, setConfirmarSenha] = useState('')
@@ -271,11 +286,13 @@ export default function CadastroScreen({ navigation }: Props) {
               ] as const
             ).map((opcao) => {
               const selecionado = modalidade === opcao.id
+              const bloqueada = veiculoAntigoDemais && opcao.id !== 'entregas'
               return (
                 <Pressable
                   key={opcao.id}
                   onPress={() => setModalidade(opcao.id)}
-                  style={[styles.opcaoModalidade, selecionado && styles.opcaoVeiculoSelecionada]}
+                  disabled={bloqueada}
+                  style={[styles.opcaoModalidade, selecionado && styles.opcaoVeiculoSelecionada, bloqueada && { opacity: 0.4 }]}
                 >
                   <MaterialCommunityIcons name={opcao.icone} size={26} color={selecionado ? cores.branco : cores.texto} />
                   <Text style={[styles.opcaoVeiculoTexto, selecionado && styles.opcaoVeiculoTextoSelecionado]}>{opcao.nome}</Text>
@@ -283,6 +300,11 @@ export default function CadastroScreen({ navigation }: Props) {
               )
             })}
           </View>
+          {veiculoAntigoDemais && (
+            <Text style={[styles.ajuda, { color: '#b45309', fontWeight: '600' }]}>
+              {`Veículo com mais de ${IDADE_MAXIMA_VEICULO_ANOS} anos (fabricado antes de ${ANO_ATUAL - IDADE_MAXIMA_VEICULO_ANOS}): não atende a regra do transporte por aplicativo. Você pode se cadastrar apenas para entregas.`}
+            </Text>
+          )}
           <Text style={styles.ajuda}>
             {modalidade === 'entregas'
               ? 'Entregas e mudanças: qualquer modelo e ano de carro, furgão ou caminhão.'
