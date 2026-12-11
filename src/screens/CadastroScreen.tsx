@@ -504,6 +504,7 @@ export default function CadastroScreen({ navigation }: Props) {
             />
           </View>
         </View>
+        <Text style={styles.ajuda}>A senha precisa ter pelo menos 6 caracteres, com uma letra minúscula e um número.</Text>
 
         <EnderecoFields titulo="Endereço" valores={endereco} onChange={setEndereco} />
 
