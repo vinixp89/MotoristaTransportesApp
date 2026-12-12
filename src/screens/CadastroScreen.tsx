@@ -111,7 +111,7 @@ export default function CadastroScreen({ navigation }: Props) {
 
     setCarregandoTermos(true)
     api
-      .get<{ texto: string }>('/Config/termos')
+      .get<{ texto: string }>('/Config/termos', { params: { perfil: 'motorista' } })
       .then(({ data }) => setTermosTexto(data.texto))
       .catch(() => setErro('Não foi possível carregar os termos de uso. Tente de novo.'))
       .finally(() => setCarregandoTermos(false))
